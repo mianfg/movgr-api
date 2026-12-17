@@ -42,4 +42,3 @@ def test_ctagr_content_state_marks_live():
     assert state["rows"][0]["badge"] == "245"
     assert "en ruta" in state["rows"][0]["title"]
     assert "stopNumber" not in state
-

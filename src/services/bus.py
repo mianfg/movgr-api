@@ -160,6 +160,44 @@ def __perform_request(num_parada: int) -> dict:
     return response
 
 
+def _parse_proximos(soup: BeautifulSoup) -> list[ProximoBus]:
+    """Extract the arrivals table from a Rober stop page."""
+    proximos: list[ProximoBus] = []
+    table = soup.find("div", {"class": "tf"})
+    if table:
+        rows = table.find_all("div", {"class": "tfr"})
+        for row in rows:
+            cols = row.find_all("div", {"class": "tfcc"})
+            cols_s = row.find_all("div", {"class": "tfccs"})
+            if len(cols) >= 2 and len(cols_s) >= 1:  # noqa: PLR2004
+                form_white_div = cols[0].find("div", {"class": "form_white"})
+                if form_white_div:
+                    id_linea = form_white_div.getText().strip()
+                    try:
+                        linea = get_linea(id_linea)
+                    except LineaNotFoundError:
+                        linea = LineaBus(id=id_linea)
+                    destino = cols_s[0].getText().strip()
+                    minutos_text = cols[1].getText().strip()
+                    minutos = int(minutos_text) if minutos_text.isdigit() else 0
+                    proximos.append(ProximoBus(linea=linea, destino=destino, minutos=minutos))
+    return proximos
+
+
+def inspect_parada_upstream(num_parada: int) -> dict:
+    """Fetch a stop page from Rober (no cache) and compare raw rows with what we parse."""
+    response = __perform_request(num_parada)
+    soup = BeautifulSoup(response.text, "html.parser")
+    table = soup.find("div", {"class": "tf"})
+    message = soup.find("div", {"class": "message"})
+    raw_rows = len(table.find_all("div", {"class": "tfr"})) if table else 0
+    return {
+        "layout_ok": bool(table or message or soup.find("div", {"class": "mainhead"})),
+        "raw_rows": raw_rows,
+        "parsed_rows": len(_parse_proximos(soup)),
+    }
+
+
 def get_llegadas_parada(num_parada: int) -> LlegadasBus:
     cache_key = f"bus:llegadas:{num_parada}"
     cached = get_cached(cache_key)
@@ -192,31 +230,7 @@ def get_llegadas_parada(num_parada: int) -> LlegadasBus:
     if message:
         return LlegadasBus(parada=parada, proximos=[])
 
-    proximos: list[ProximoBus] = []
-    table = soup.find("div", {"class": "tf"})
-    if table:
-        rows = table.find_all("div", {"class": "tfr"})
-        for row in rows:
-            cols = row.find_all("div", {"class": "tfcc"})
-            cols_s = row.find_all("div", {"class": "tfccs"})
-            if len(cols) >= 2 and len(cols_s) >= 1:  # noqa: PLR2004
-                form_white_div = cols[0].find("div", {"class": "form_white"})
-                if form_white_div:
-                    id_linea = form_white_div.getText().strip()
-                    try:
-                        linea = get_linea(id_linea)
-                    except LineaNotFoundError:
-                        linea = LineaBus(id=id_linea)
-                    destino = cols_s[0].getText().strip()
-                    minutos_text = cols[1].getText().strip()
-                    minutos = int(minutos_text) if minutos_text.isdigit() else 0
-                    proximos.append(
-                        ProximoBus(
-                            linea=linea,
-                            destino=destino,
-                            minutos=minutos,
-                        ),
-                    )
+    proximos = _parse_proximos(soup)
 
     result = LlegadasBus(parada=parada, proximos=proximos)
     set_cached(cache_key, result.model_dump_json())

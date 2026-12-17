@@ -8,6 +8,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from src.exceptions.handler import add_exception_handler
 from src.routers.bus import router as bus_api
 from src.routers.ctagr import router as ctagr_api
+from src.routers.health import router as health_api
 from src.routers.live import router as live_api
 from src.routers.metro import router as metro_api
 from src.services.live_activity import run_loop
@@ -60,6 +61,7 @@ router.include_router(bus_api, prefix="/bus", tags=["bus"])
 router.include_router(ctagr_api, prefix="/ctagr", tags=["ctagr"])
 router.include_router(metro_api, prefix="/metro", tags=["metro"])
 router.include_router(live_api, prefix="/live", tags=["live"])
+router.include_router(health_api, prefix="/health", tags=["health"])
 
 app.include_router(router)
 
