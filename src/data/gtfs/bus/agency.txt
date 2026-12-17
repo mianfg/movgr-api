@@ -1,2 +1,2 @@
 agency_id,agency_name,agency_url,agency_timezone,agency_lang,agency_phone,agency_fare_url
-GRAN,TranspRober,http://www.transportesrober.com/,Europe/Madrid,es,+34900710900,
+GRAN,TranspRober,http://www.transportesrober.com/,Europe/Madrid,es,+34900710900,http://www.movilidadgranada.com/bus_tarifas.php
