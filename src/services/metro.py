@@ -142,3 +142,25 @@ def get_linea_detail() -> LineaMetroDetail:
         for d, pts in sorted(direction_shapes.items())
     ]
     return LineaMetroDetail(id="1", nombre=nombre, shapes=shapes)
+
+
+_METRO_COLS = 5
+
+
+def inspect_upstream() -> dict:
+    """Fetch the metro live page (no cache) and check the table layout still matches the GTFS stops."""
+    response = requests.post(
+        "https://metropolitanogranada.es/MGhorariosreal.asp",
+        headers={
+            "content-type": "application/x-www-form-urlencoded",
+            "origin": "https://metropolitanogranada.es",
+            "referer": "https://metropolitanogranada.es/horariosreal",
+        },
+        timeout=12,
+        verify=False,
+    )
+    response.raise_for_status()
+    response.encoding = response.apparent_encoding
+    cells = [cell.getText().strip() for cell in BeautifulSoup(response.text, "html.parser").find_all("td")]
+    expected = len(paradas) * _METRO_COLS
+    return {"cells": len(cells), "expected_cells": expected, "layout_ok": len(cells) == expected}

@@ -22,7 +22,12 @@ Esta API se aloja en guava (k3s, namespace `public`) y se puede acceder a ella a
 
 ## Monitorización
 
-`GET /health/bus` contrasta nuestro parser con el HTML de Rober y devuelve 503 si hay un fallo (parser que no extrae las filas que ve Rober, cambio de estructura, Rober caído o GTFS caducado). Una parada sin llegadas no es un fallo. Pensado para un monitor HTTP (p. ej. Phare).
+Endpoints pensados para un monitor HTTP (p. ej. Phare). Devuelven 200 si todo va bien y 503 si no:
+
+- `GET /health/bus`: contrasta nuestro parser con el HTML de Rober (filas que ve Rober y no extraemos, cambio de estructura, Rober caído, GTFS caducado). Una parada sin llegadas no es un fallo.
+- `GET /health/metro`: la tabla de la web del metro debe tener 5 celdas por parada; si no, las filas se desalinearían. El GTFS caducado del metro solo avisa (`gtfs_warning`).
+- `GET /health/ctagr`: la API del CTAN debe responder y mantener los campos que usamos. El GPS en vivo es solo informativo.
+- `GET /health`: los tres a la vez, con la lista `failing`.
 
 ## GTFS
 

@@ -320,3 +320,28 @@ def get_linea_detail(codigo: str) -> LineaCtagrDetail:
         shapes=shapes,
         vehiculos=[],
     )
+
+
+_SAMPLE_STOP = "15375"
+
+
+def inspect_upstream() -> dict:
+    """Query the CTAN API directly (no cache) and check the fields we rely on are still there."""
+    lineas = _ctan("/lineas").get("lineas") or []
+    paradas = _ctan("/paradas").get("paradas") or []
+    servicios = _ctan(f"/paradas/{_SAMPLE_STOP}/servicios")
+    layout_ok = bool(
+        lineas
+        and paradas
+        and {"idLinea", "codigo"} <= set(lineas[0])
+        and {"idParada", "nombre", "latitud", "longitud"} <= set(paradas[0])
+        and isinstance(servicios.get("servicios"), list)
+    )
+    # Live GPS is flaky by nature: informational only, never fails the check.
+    live = _businfo({"accion": "infoLinea", "idlinea": lineas[0]["idLinea"], "sentido": 1}) if lineas else None
+    return {
+        "layout_ok": layout_ok,
+        "lineas": len(lineas),
+        "paradas": len(paradas),
+        "live_gps": "ok" if live is not None else "degraded",
+    }
