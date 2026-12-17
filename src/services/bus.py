@@ -225,6 +225,9 @@ def get_llegadas_parada(num_parada: int) -> LlegadasBus:
         if fallback is None:
             raise
         parada = fallback
+    else:
+        # Prefer GTFS data (readable name, coordinates, lines) over the scraped name.
+        parada = fallback or parada
 
     message = soup.find("div", {"class": "message"})
     if message:

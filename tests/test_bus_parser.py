@@ -50,3 +50,18 @@ def test_health_bus_endpoint_shape(monkeypatch):
     r = client.get("/health/bus")
     assert r.status_code == 503
     assert "upstream_unreachable" in r.json()["problems"]
+
+
+def test_llegadas_includes_gtfs_stop_data(monkeypatch):
+    from types import SimpleNamespace
+
+    from src.services import bus
+
+    html = FIXTURE.read_text(encoding="utf-8")
+    monkeypatch.setattr(bus, "get_cached", lambda _k: None)
+    monkeypatch.setattr(bus, "set_cached", lambda *_a, **_k: None)
+    monkeypatch.setattr(bus, "__perform_request", lambda _n: SimpleNamespace(text=html), raising=False)
+    result = bus.get_llegadas_parada(300)
+    assert result.parada.lat is not None
+    assert result.parada.lineas
+    assert len(result.proximos) == 3

@@ -18,7 +18,15 @@ poetry run local
 
 ## Ejecución
 
-Actualmente, esta API se encuentra alojada en AWS Lambda y se puede acceder a ella a través de <https://movgr.apis.mianfg.me/>. Más información sobre cómo hacer este despliegue en [la wiki](https://github.com/mianfg/movgr-api/wiki/Deploy-to-AWS).
+Esta API se aloja en guava (k3s, namespace `public`) y se puede acceder a ella a través de <https://movgr.apis.mianfg.me/>. Cada push a `main` ejecuta el workflow `k3s`, que construye la imagen en GHCR y actualiza el repo `guava`; ArgoCD la despliega.
+
+## Monitorización
+
+`GET /health/bus` contrasta nuestro parser con el HTML de Rober y devuelve 503 si hay un fallo (parser que no extrae las filas que ve Rober, cambio de estructura, Rober caído o GTFS caducado). Una parada sin llegadas no es un fallo. Pensado para un monitor HTTP (p. ej. Phare).
+
+## GTFS
+
+Los datos de `src/data/gtfs/bus` vienen de <http://movilidadgranada.org/gtfs/gtfs.zip>. Al renovarlos, conservar `routes.txt` (nombres legibles editados a mano) y normalizar los nombres de paradas nuevas que vengan en mayúsculas.
 
 ## Documentación
 
