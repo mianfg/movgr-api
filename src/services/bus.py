@@ -199,7 +199,7 @@ def get_llegadas_parada(num_parada: int) -> LlegadasBus:
         for row in rows:
             cols = row.find_all("div", {"class": "tfcc"})
             cols_s = row.find_all("div", {"class": "tfccs"})
-            if len(cols) >= 3 and len(cols_s) >= 1:  # noqa: PLR2004
+            if len(cols) >= 2 and len(cols_s) >= 1:  # noqa: PLR2004
                 form_white_div = cols[0].find("div", {"class": "form_white"})
                 if form_white_div:
                     id_linea = form_white_div.getText().strip()
