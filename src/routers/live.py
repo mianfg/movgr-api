@@ -7,12 +7,12 @@ router = APIRouter()
 
 
 @router.post("/subscribe", status_code=status.HTTP_204_NO_CONTENT)
-async def live_subscribe(body: LiveSubscribeRequest) -> Response:
+def live_subscribe(body: LiveSubscribeRequest) -> Response:
     subscribe(body)
     return Response(status_code=status.HTTP_204_NO_CONTENT)
 
 
 @router.post("/unsubscribe", status_code=status.HTTP_204_NO_CONTENT)
-async def live_unsubscribe(body: LiveUnsubscribeRequest) -> Response:
+def live_unsubscribe(body: LiveUnsubscribeRequest) -> Response:
     unsubscribe(body.token)
     return Response(status_code=status.HTTP_204_NO_CONTENT)

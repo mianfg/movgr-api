@@ -13,7 +13,7 @@ router = APIRouter()
     response_model=list[ParadaMetro],
     response_description="Lista de paradas de metro con coordenadas",
 )
-async def paradas() -> list[ParadaMetro]:
+def paradas() -> list[ParadaMetro]:
     return paradas_metro
 
 
@@ -22,7 +22,7 @@ async def paradas() -> list[ParadaMetro]:
     response_model=list[LlegadasMetro],
     response_description="Obtener estado actual de todas las paradas de metro",
 )
-async def llegadas() -> list[LlegadasMetro]:
+def llegadas() -> list[LlegadasMetro]:
     return get_llegadas()
 
 
@@ -31,7 +31,7 @@ async def llegadas() -> list[LlegadasMetro]:
     response_model=LlegadasMetro,
     response_description="Información de parada de metro",
 )
-async def llegadas_parada(id_parada: str) -> LlegadasMetro:
+def llegadas_parada(id_parada: str) -> LlegadasMetro:
     return get_llegadas_parada(id_parada)
 
 
@@ -40,5 +40,5 @@ async def llegadas_parada(id_parada: str) -> LlegadasMetro:
     response_model=LineaMetroDetail,
     response_description="Información de línea de metro con forma de ruta",
 )
-async def lineas() -> LineaMetroDetail:
+def lineas() -> LineaMetroDetail:
     return get_linea_detail()

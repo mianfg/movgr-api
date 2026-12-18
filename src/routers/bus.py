@@ -18,7 +18,7 @@ router = APIRouter()
     response_model=list[ParadaBus],
     response_description="Lista de paradas de bus con coordenadas",
 )
-async def paradas_list() -> list[ParadaBus]:
+def paradas_list() -> list[ParadaBus]:
     return get_all_paradas()
 
 
@@ -27,7 +27,7 @@ async def paradas_list() -> list[ParadaBus]:
     response_model=ParadaBus,
     response_description="Información de parada de bus",
 )
-async def parada(num_parada: int) -> ParadaBus:
+def parada(num_parada: int) -> ParadaBus:
     return get_parada(num_parada)
 
 
@@ -36,7 +36,7 @@ async def parada(num_parada: int) -> ParadaBus:
     response_model=LlegadasBus,
     response_description="Información de llegadas a parada de bus",
 )
-async def llegadas(num_parada: int) -> LlegadasBus:
+def llegadas(num_parada: int) -> LlegadasBus:
     return get_llegadas_parada(num_parada)
 
 
@@ -45,7 +45,7 @@ async def llegadas(num_parada: int) -> LlegadasBus:
     response_model=list[LineaBus],
     response_description="Lista de líneas de bus",
 )
-async def lineas_list() -> list[LineaBus]:
+def lineas_list() -> list[LineaBus]:
     return get_all_lineas()
 
 
@@ -54,5 +54,5 @@ async def lineas_list() -> list[LineaBus]:
     response_model=LineaBusDetail,
     response_description="Detalle de línea de bus con forma de ruta",
 )
-async def linea_detail(id_linea: str) -> LineaBusDetail:
+def linea_detail(id_linea: str) -> LineaBusDetail:
     return get_linea_detail(id_linea)
