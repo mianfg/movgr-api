@@ -422,7 +422,9 @@ def get_horario_parada(stop_id: str, day: date | None = None) -> HorarioCtagr:
         if item.get("linea") and str(item.get("sentido") or "").isdigit() and item.get("servicio"):
             live_by_key[(item["linea"], int(item["sentido"]))].append(item["servicio"])
     result: list[HorarioLineaCtagr] = []
-    for codigo in parada.lineas or []:
+    # The stop's own line list is incomplete for some stops, so also trust what the live services say.
+    codigos = list(dict.fromkeys([*(parada.lineas or []), *(key[0] for key in live_by_key)]))
+    for codigo in codigos:
         internal = network["internal_by_codigo"].get(codigo)
         if not internal or not nucleo:
             continue
@@ -432,6 +434,7 @@ def get_horario_parada(stop_id: str, day: date | None = None) -> HorarioCtagr:
                 for stop in network["stops_of_line"].get(codigo, [])
                 if str(stop.get("idParada")) == stop_id and str(stop.get("sentido") or "").isdigit()
             }
+            | {sentido for (line, sentido) in live_by_key if line == codigo}
         )
         try:
             planner = _current_planner(_timetable(internal, day), day)
