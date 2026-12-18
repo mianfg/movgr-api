@@ -9,7 +9,7 @@ from zoneinfo import ZoneInfo
 
 import requests
 
-from src.cache import get_cached, kv_get, kv_set, set_cached
+from src.cache import get_cached, set_cached
 from src.exceptions.exceptions import LineaNotFoundError, ParadaNotFoundError
 from src.models.ctagr import LineaCtagr, LineaCtagrDetail, LlegadasCtagr, ParadaCtagr, ProximoCtagr, VehiculoCtagr
 from src.models.map import RouteShape, ShapePoint
@@ -68,69 +68,6 @@ def _minutes_until(hhmm: str, now: datetime | None = None) -> int:
         target += timedelta(days=1)
     delta = int((target - now).total_seconds() // 60)
     return max(0, delta)
-
-
-_SEEN_TTL = 30 * 60 * 60
-
-
-def _hhmm_to_minutes(hhmm: str) -> int:
-    hour, minute = (int(part) for part in hhmm.split(":")[:2])
-    return hour * 60 + minute
-
-
-def _record_and_past(stop_id: str, proximos: list[ProximoCtagr], now: datetime) -> list[ProximoCtagr]:
-    """Remember every service seen at this stop today, and return the ones whose time has gone.
-
-    The Consorcio API only returns the next few services, so the day's earlier ones are what we saw
-    before. Only services due later today are stored (a "00:30" seen at 23:50 belongs to tomorrow).
-    """
-    key = f"ctagr:seen:{stop_id}:{now.date().isoformat()}"
-    now_min = now.hour * 60 + now.minute
-    try:
-        seen = json.loads(kv_get(key) or "[]")
-    except ValueError:
-        seen = []
-    known = {(item["linea"], item.get("sentido"), item["hora"]) for item in seen}
-    changed = False
-    for item in proximos:
-        try:
-            due = _hhmm_to_minutes(item.hora)
-        except ValueError:
-            continue
-        ident = (item.linea.id, item.sentido, item.hora)
-        if due >= now_min - 1 and ident not in known:
-            seen.append(
-                {
-                    "linea": item.linea.id,
-                    "nombre": item.linea.nombre,
-                    "destino": item.destino,
-                    "hora": item.hora,
-                    "sentido": item.sentido,
-                }
-            )
-            known.add(ident)
-            changed = True
-    if changed:
-        kv_set(key, json.dumps(seen), _SEEN_TTL)
-    past: list[ProximoCtagr] = []
-    for item in seen:
-        try:
-            due = _hhmm_to_minutes(item["hora"])
-        except (ValueError, KeyError):
-            continue
-        if due < now_min:
-            past.append(
-                ProximoCtagr(
-                    linea=_linea(item["linea"], item.get("nombre")),
-                    destino=item["destino"],
-                    hora=item["hora"],
-                    minutos=due - now_min,
-                    sentido=item.get("sentido"),
-                    en_ruta=False,
-                )
-            )
-    past.sort(key=lambda entry: entry.hora)
-    return past
 
 
 def _decode_dms(latitud: str | None, longitud: str | None) -> tuple[float | None, float | None]:
@@ -351,8 +288,7 @@ def get_llegadas_parada(stop_id: str) -> LlegadasCtagr:
         )
     proximos.sort(key=lambda item: (item.minutos, item.hora, item.linea.id))
     vehiculos = [vehicle for group in live_by_line.values() for vehicle in group]
-    anteriores = _record_and_past(stop_id, proximos, now)
-    result = LlegadasCtagr(parada=parada, proximos=proximos, vehiculos=vehiculos, anteriores=anteriores)
+    result = LlegadasCtagr(parada=parada, proximos=proximos, vehiculos=vehiculos)
     set_cached(cache_key, result.model_dump_json(), _LLEGADAS_TTL)
     return result
 

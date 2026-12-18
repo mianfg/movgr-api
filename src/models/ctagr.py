@@ -40,9 +40,6 @@ class LlegadasCtagr(MovGrBaseModel):
     parada: ParadaCtagr
     proximos: list[ProximoCtagr]
     vehiculos: list[VehiculoCtagr] = []
-    # Services already gone today, as this API has seen them (the Consorcio only publishes the next few).
-    # `minutos` is negative: minutes ago.
-    anteriores: list[ProximoCtagr] = []
 
 
 class LineaCtagrDetail(MovGrBaseModel):
