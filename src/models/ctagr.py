@@ -42,6 +42,23 @@ class LlegadasCtagr(MovGrBaseModel):
     vehiculos: list[VehiculoCtagr] = []
 
 
+class HorarioLineaCtagr(MovGrBaseModel):
+    linea: LineaCtagr
+    sentido: int
+    destino: str
+    nucleo: str
+    # Every departure of today in this direction, at this stop's town/núcleo, in HH:MM.
+    horas: list[str]
+    # Minutes added to the núcleo's time to get this stop's time (measured against the live services).
+    ajuste_min: int = 0
+
+
+class HorarioCtagr(MovGrBaseModel):
+    parada: ParadaCtagr
+    fecha: str
+    lineas: list[HorarioLineaCtagr]
+
+
 class LineaCtagrDetail(MovGrBaseModel):
     id: str
     nombre: str | None = None

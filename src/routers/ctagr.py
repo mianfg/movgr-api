@@ -1,9 +1,10 @@
 from fastapi import APIRouter
 
-from src.models.ctagr import LineaCtagr, LineaCtagrDetail, LlegadasCtagr, ParadaCtagr
+from src.models.ctagr import HorarioCtagr, LineaCtagr, LineaCtagrDetail, LlegadasCtagr, ParadaCtagr
 from src.services.ctagr import (
     get_all_lineas,
     get_all_paradas,
+    get_horario_parada,
     get_linea_detail,
     get_llegadas_parada,
     get_parada,
@@ -25,6 +26,11 @@ def parada(id_parada: str) -> ParadaCtagr:
 @router.get("/llegadas/{id_parada}", response_model=LlegadasCtagr)
 def llegadas(id_parada: str) -> LlegadasCtagr:
     return get_llegadas_parada(id_parada)
+
+
+@router.get("/horario/{id_parada}", response_model=HorarioCtagr)
+def horario(id_parada: str) -> HorarioCtagr:
+    return get_horario_parada(id_parada)
 
 
 @router.get("/lineas", response_model=list[LineaCtagr])

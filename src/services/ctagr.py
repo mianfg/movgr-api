@@ -2,16 +2,26 @@ from __future__ import annotations
 
 import json
 import logging
-from collections import defaultdict
+import re
+from collections import Counter, defaultdict
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from zoneinfo import ZoneInfo
 
 import requests
 
 from src.cache import get_cached, set_cached
 from src.exceptions.exceptions import LineaNotFoundError, ParadaNotFoundError
-from src.models.ctagr import LineaCtagr, LineaCtagrDetail, LlegadasCtagr, ParadaCtagr, ProximoCtagr, VehiculoCtagr
+from src.models.ctagr import (
+    HorarioCtagr,
+    HorarioLineaCtagr,
+    LineaCtagr,
+    LineaCtagrDetail,
+    LlegadasCtagr,
+    ParadaCtagr,
+    ProximoCtagr,
+    VehiculoCtagr,
+)
 from src.models.map import RouteShape, ShapePoint
 
 logger = logging.getLogger(__name__)
@@ -291,6 +301,163 @@ def get_llegadas_parada(stop_id: str) -> LlegadasCtagr:
     result = LlegadasCtagr(parada=parada, proximos=proximos, vehiculos=vehiculos)
     set_cached(cache_key, result.model_dump_json(), _LLEGADAS_TTL)
     return result
+
+
+_HORARIO_TTL = 6 * 60 * 60
+_HHMM = re.compile(r"^\d{1,2}:\d{2}$")
+_DAY_FLAGS = 8  # L M X J V S D + festivos
+
+
+def _timetable(internal_id: str, day: date) -> dict:
+    key = f"ctagr:horario:{internal_id}:{day.isoformat()}"
+    cached = get_cached(key)
+    if cached:
+        return json.loads(cached)
+    payload = _ctan(f"/horarios_lineas?idLinea={internal_id}&dia={day.day}&mes={day.month}&anio={day.year}", timeout=15)
+    set_cached(key, json.dumps(payload), _HORARIO_TTL)
+    return payload
+
+
+def _current_planner(payload: dict, day: date) -> dict | None:
+    """The regular timetable in force on `day` (the latest one that has started and not ended)."""
+    valid = []
+    for planner in payload.get("planificadores") or []:
+        start = planner.get("fechaInicio") or "0000-00-00"
+        end = planner.get("fechaFin") or "9999-99-99"
+        if str(planner.get("especial")) == "0" and start <= day.isoformat() <= end:
+            valid.append(planner)
+    return max(valid, key=lambda item: item.get("fechaInicio") or "") if valid else None
+
+
+def _day_times(planner: dict, sentido: int, nucleo: str, weekday: int) -> tuple[str, list[str]] | None:
+    suffix = "Ida" if sentido == 1 else "Vuelta"
+    blocks = [block.get("nombre") or "" for block in planner.get(f"bloques{suffix}") or []]
+    rows = planner.get(f"horario{suffix}") or []
+    if not blocks or not rows:
+        return None
+    width = max(len(row.get("horas") or []) for row in rows)
+    names = blocks[:width]
+    wanted = nucleo.strip().lower()
+    if wanted not in [name.strip().lower() for name in names]:
+        return None
+    column = [name.strip().lower() for name in names].index(wanted)
+    times: list[str] = []
+    for row in rows:
+        flags = row.get("frecuencia") or ""
+        if len(flags) >= _DAY_FLAGS and flags[weekday] == "-":
+            continue
+        horas = row.get("horas") or []
+        if column < len(horas) and _HHMM.match(horas[column] or ""):
+            times.append(horas[column].zfill(5))
+    return names[-1], sorted(set(times))
+
+
+_MAX_STOP_OFFSET_MIN = 25
+_MIN_STOP_OFFSET_MIN = -15
+
+
+def _stop_offset(times: list[str], live: list[str]) -> int:
+    """Minutes between the núcleo's column and this stop, learnt from the stop's real next departures.
+
+    Each live departure is matched to the closest time in the timetable (from 15 min after it to 25 min
+    before it); the most frequent gap wins. 0 when nothing matches.
+    """
+    table = sorted(_hhmm_to_minutes(item) for item in times)
+    gaps: list[int] = []
+    for hora in live:
+        due = _hhmm_to_minutes(hora)
+        near = [due - t for t in table if _MIN_STOP_OFFSET_MIN <= due - t <= _MAX_STOP_OFFSET_MIN]
+        if near:
+            gaps.append(min(near, key=abs))
+    return Counter(gaps).most_common(1)[0][0] if gaps else 0
+
+
+def _hhmm_to_minutes(hhmm: str) -> int:
+    hour, minute = (int(part) for part in hhmm.split(":")[:2])
+    return hour * 60 + minute
+
+
+def _shift(times: list[str], minutes: int) -> list[str]:
+    shifted = []
+    for item in times:
+        total = _hhmm_to_minutes(item) + minutes
+        if 0 <= total < 24 * 60:
+            shifted.append(f"{total // 60:02d}:{total % 60:02d}")
+    return shifted
+
+
+def _stop_nucleo(stop_id: str, network: dict) -> str:
+    """Town/núcleo of a stop. A few stops are missing from the general list, so ask for the stop itself."""
+    known = (network["paradas"].get(stop_id) or {}).get("nucleo")
+    if known:
+        return known
+    key = f"ctagr:nucleo:{stop_id}"
+    cached = get_cached(key)
+    if cached is not None:
+        return cached
+    try:
+        nucleo = _ctan(f"/paradas/{stop_id}", timeout=10).get("nucleo") or ""
+    except Exception:
+        return ""
+    set_cached(key, nucleo, _NETWORK_TTL)
+    return nucleo
+
+
+def get_horario_parada(stop_id: str, day: date | None = None) -> HorarioCtagr:
+    """Full timetable of today at a stop, per line and direction, from the official line timetables.
+
+    Times are those of the stop's núcleo (town) column; the live "próximos" endpoint stays the exact source
+    for the next departures.
+    """
+    day = day or datetime.now(_TZ).date()
+    parada = get_parada(stop_id)
+    network = _network()
+    nucleo = _stop_nucleo(stop_id, network)
+    try:
+        live_services = _ctan(f"/paradas/{stop_id}/servicios").get("servicios") or []
+    except Exception:
+        live_services = []
+    live_by_key: dict[tuple[str, int], list[str]] = defaultdict(list)
+    for item in live_services:
+        if item.get("linea") and str(item.get("sentido") or "").isdigit() and item.get("servicio"):
+            live_by_key[(item["linea"], int(item["sentido"]))].append(item["servicio"])
+    result: list[HorarioLineaCtagr] = []
+    for codigo in parada.lineas or []:
+        internal = network["internal_by_codigo"].get(codigo)
+        if not internal or not nucleo:
+            continue
+        sentidos = sorted(
+            {
+                int(stop["sentido"])
+                for stop in network["stops_of_line"].get(codigo, [])
+                if str(stop.get("idParada")) == stop_id and str(stop.get("sentido") or "").isdigit()
+            }
+        )
+        try:
+            planner = _current_planner(_timetable(internal, day), day)
+        except Exception:
+            logger.warning("ctagr horario failed for line %s", codigo)
+            continue
+        if not planner:
+            continue
+        for sentido in sentidos or [1, 2]:
+            found = _day_times(planner, sentido, nucleo, day.weekday())
+            if found and found[1]:
+                destino, horas = found
+                offset = _stop_offset(horas, live_by_key.get((codigo, sentido), []))
+                horas = _shift(horas, offset)
+                result.append(
+                    HorarioLineaCtagr(
+                        linea=_linea(codigo, network["nombre_by_codigo"].get(codigo)),
+                        sentido=sentido,
+                        destino=destino,
+                        nucleo=nucleo,
+                        horas=horas,
+                        ajuste_min=offset,
+                    )
+                )
+    result.sort(key=lambda item: (item.linea.id, item.sentido))
+    return HorarioCtagr(parada=parada, fecha=day.isoformat(), lineas=result)
 
 
 def get_linea_detail(codigo: str) -> LineaCtagrDetail:
